@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a14">
+<title>Alpha — AI Assistant</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060f'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%233de8ff' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%239b5cff'/%3E%3C/svg%3E">
+<!--
+  Alpha — a voice-enabled AI assistant in a single HTML file.
+
+  How it works
+  - Chat:   streams replies from an OpenAI-compatible chat API (Groq, xAI Grok, or any compatible server).
+  - Listen: Groq Whisper transcription when a Groq key is set, otherwise the browser's speech recognition.
+  - Speak:  ElevenLabs text-to-speech when a key + voice ID are set, otherwise the browser's built-in voice.
+
+  Privacy
+  - This file contains NO API keys and NO personal data. You enter keys in Settings (gear icon).
+  - Keys are stored only in this browser (localStorage, or for this tab only if you untick "Remember").
+  - Requests go straight from your browser to the services you configure; there is no other server.
+  - Don't publish this page online with your keys saved in a shared browser.
+-->
+<style>
+:root{
+  --bg:#05060f;--panel:rgba(10,18,34,.88);--panel2:rgba(14,26,48,.92);--border:#1b2c4a;--border2:#26406a;
+  --text:#e6efff;--muted:#8ea3c4;--dim:#5a6e90;--red:#9b5cff;--red2:#c39bff;--redglow:rgba(155,92,255,.45);
+  --blue:#00c2ff;--cyan:#3de8ff;--blueglow:rgba(0,194,255,.45);--amber:#ffb547;--radius:10px;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--display:"Orbitron","Segoe UI",sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;color-scheme:dark;
+}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:radial-gradient(1000px 520px at 50% 18%,rgba(0,194,255,.10),transparent 60%),radial-gradient(800px 420px at 15% 95%,rgba(155,92,255,.07),transparent 60%),var(--bg);
+  color:var(--text);font:15px/1.5 var(--font);display:flex;flex-direction:column;overflow:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(0,194,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(0,194,255,.05) 1px,transparent 1px);background-size:44px 44px}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.hidden{display:none!important}
+a{color:var(--cyan)}
+
+/* top bar */
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid rgba(27,44,74,.7);position:relative;z-index:2}
+.brand{display:flex;align-items:center;gap:10px}
+.ring{width:34px;height:34px;border-radius:50%;border:3px solid var(--red);display:grid;place-items:center;box-shadow:0 0 14px var(--redglow),inset 0 0 10px var(--redglow)}
+.ring::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red)}
+.brand b{font-family:var(--display);font-style:italic;font-size:22px;letter-spacing:.06em}
+.brand span{display:block;font-family:var(--display);font-size:9px;letter-spacing:.3em;color:#d9c6ff}
+.status{display:flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--border2);border-radius:20px;font-size:12px;font-weight:700;letter-spacing:.08em;white-space:nowrap}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.status.ok i{background:var(--red);box-shadow:0 0 8px var(--red)}
+.status.ok em{color:var(--red2)}.status em{font-style:normal;color:var(--amber)}
+.clock{margin-left:auto;text-align:right;line-height:1.1}
+.clock b{display:block;font-family:var(--display);color:var(--red);font-size:20px;text-shadow:0 0 12px var(--redglow)}
+.clock span{font-size:12px;color:var(--muted)}
+.iconbtn{width:40px;height:40px;border-radius:8px;border:1px solid var(--border2);background:rgba(8,16,30,.9);display:grid;place-items:center;cursor:pointer;flex:none}
+.iconbtn:hover{border-color:var(--blue)}.iconbtn svg{width:18px;height:18px}
+
+/* layout */
+main{flex:1;display:grid;grid-template-columns:minmax(280px,38%) 1fr;gap:14px;padding:14px 16px;min-height:0;position:relative;z-index:1}
+.panel{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--border);border-radius:var(--radius);min-height:0}
+.panel::before,.panel::after{content:"";position:absolute;width:20px;height:20px;pointer-events:none}
+.panel::before{top:-1px;right:-1px;border-top:2px solid var(--red);border-right:2px solid var(--red);border-top-right-radius:var(--radius)}
+.panel::after{bottom:-1px;left:-1px;border-bottom:2px solid var(--red);border-left:2px solid var(--red);border-bottom-left-radius:var(--radius)}
+.title{font-size:13px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#cfe0ff;margin:0}
+
+/* core */
+.core{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;overflow:hidden}
+.orb{position:relative;width:100%;flex:1;min-height:220px;display:grid;place-items:center}
+.orb canvas{position:absolute;inset:0;width:100%;height:100%}
+.orb .label{position:relative;text-align:center;pointer-events:none}
+.orb .label b{display:block;font-family:var(--display);font-size:clamp(38px,5vw,60px);letter-spacing:.12em;color:#f1eaff;text-shadow:0 0 22px var(--red),0 0 4px #fff}
+.orb .label span{font-family:var(--display);font-size:13px;letter-spacing:.5em;color:#d6e6ff}
+.state{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);min-height:18px}
+.mic{width:84px;height:84px;border-radius:50%;cursor:pointer;display:grid;place-items:center;position:relative;
+  border:2px solid var(--red);background:radial-gradient(circle,rgba(155,92,255,.25),rgba(5,10,20,.9) 70%);box-shadow:0 0 22px var(--redglow),inset 0 0 18px var(--redglow)}
+.mic::before{content:"";position:absolute;inset:-9px;border-radius:50%;border:1px solid rgba(0,194,255,.6)}
+.mic svg{width:32px;height:32px;color:#fff}
+.mic.live{animation:pulse 1.1s ease-in-out infinite}.mic.busy{border-color:var(--blue);box-shadow:0 0 22px var(--blueglow)}
+@keyframes pulse{50%{box-shadow:0 0 42px var(--red),inset 0 0 26px var(--redglow)}}
+.sys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+.sys div{border:1px solid var(--border);border-radius:8px;padding:6px 8px;background:rgba(6,10,24,.8);text-align:center;min-width:0}
+.sys span{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted)}
+.sys b{font-size:13px;color:var(--cyan);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.hint{font-size:12.5px;color:var(--muted);text-align:center;max-width:320px}
+.toggles{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:13px;color:var(--muted)}
+
+/* chat */
+.chat{display:flex;flex-direction:column;min-height:0}
+.chathead{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border)}
+.chathead .sub{font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:9px 13px;border-radius:12px;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:rgba(0,194,255,.16);border:1px solid rgba(0,194,255,.45)}
+.msg.ai{align-self:flex-start;background:rgba(14,26,48,.95);border:1px solid var(--border)}
+.msg.err{border-color:#c0392b;background:rgba(192,57,43,.12)}
+.msg p{margin:0 0 8px}.msg p:last-child{margin:0}.msg ul,.msg ol{margin:4px 0 8px;padding-left:20px}
+.msg pre{background:#02060d;border:1px solid var(--border);border-radius:6px;padding:8px;overflow-x:auto;font-size:13px}
+.msg code{font-family:var(--mono);font-size:.92em;background:rgba(255,255,255,.07);padding:0 4px;border-radius:4px}.msg pre code{background:none;padding:0}
+.msg h4{margin:6px 0 4px}.msg table{border-collapse:collapse;font-size:13px;margin:6px 0}.msg td,.msg th{border:1px solid var(--border2);padding:3px 7px}
+.speak{background:none;border:0;color:var(--dim);cursor:pointer;font-size:12px;padding:2px 0 0;display:block}
+.speak:hover{color:var(--cyan)}
+.typing{align-self:flex-start;display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--red);animation:blink 1s infinite}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.2}}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:420px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+.chip{border:1px solid var(--border2);background:rgba(8,16,30,.9);border-radius:16px;padding:5px 12px;cursor:pointer;font-size:13px}
+.chip:hover{border-color:var(--red)}
+form.composer{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--border);align-items:flex-end}
+textarea{flex:1;resize:none;min-height:44px;max-height:160px;padding:10px 12px;border-radius:8px;border:1px solid var(--border2);background:rgba(4,9,18,.95)}
+textarea:focus,input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px rgba(0,194,255,.2)}
+.send{width:46px;height:46px;border-color:var(--red);background:rgba(155,92,255,.2)}
+
+/* settings drawer */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:21;overflow-y:auto;padding:16px;
+  background:linear-gradient(180deg,#081223,#04080f);border-left:1px solid var(--border2);box-shadow:-20px 0 50px rgba(0,0,0,.6)}
+.drawer h2{font-size:16px;letter-spacing:.16em;text-transform:uppercase;margin:0 0 4px}
+.drawer h3{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#cfe0ff;margin:18px 0 8px}
+.field{display:grid;gap:4px;margin-bottom:10px;font-size:13px;color:var(--muted)}
+.field input,.field select{width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border2);background:rgba(4,9,18,.95)}
+.row{display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid var(--border2);background:rgba(14,26,48,.95);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--blue)}.btn.primary{border-color:var(--red);background:rgba(155,92,255,.22)}.btn.danger{border-color:#c0392b;color:#ffb0a0}
+.note{font-size:12.5px;color:var(--muted);margin:4px 0 0}
+.check{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0;cursor:pointer}
+.result{font-size:13px;margin-top:6px;min-height:18px}.result.ok{color:var(--red2)}.result.bad{color:var(--amber)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;padding:10px 16px;border-radius:8px;background:#0b1730;border:1px solid var(--border2);box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:90vw}
+
+@media (max-width:820px){
+  body{overflow:auto}
+  main{grid-template-columns:1fr;grid-auto-rows:auto}
+  .core{min-height:0}.orb{min-height:200px}
+  .chat{height:70vh;height:70dvh}
+  .clock span{display:none}
+  .status{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="ring" aria-hidden="true"></div><div><b>ALPHA</b><span>AI ASSISTANT</span></div></div>
+  <div class="status" id="status"><i></i>STATUS <em id="statusText">SETUP REQUIRED</em></div>
+  <div class="clock"><b id="time">--:--</b><span id="date"></span></div>
+  <button class="iconbtn" id="settingsBtn" aria-label="Settings" title="Settings"></button>
+</header>
+
+<main>
+  <section class="panel core" aria-label="AI core">
+    <div class="orb"><canvas id="orb" aria-hidden="true"></canvas><div class="label"><b>ALPHA</b><span>AI CORE</span></div></div>
+    <div class="state" id="state">Standing by</div>
+    <button class="mic" id="mic" aria-label="Tap to talk"></button>
+    <div class="hint" id="micHint">Tap to talk. I'll stop listening when you pause.</div>
+    <div class="toggles">
+      <label class="check"><input type="checkbox" id="speakToggle"> Speak replies</label>
+    </div>
+    <div class="sys" aria-label="Systems">
+      <div><span>AI LINK</span><b id="sysAI">Offline</b></div>
+      <div><span>VOICE OUT</span><b id="sysVoice">Browser</b></div>
+      <div><span>VOICE IN</span><b id="sysMic">Browser</b></div>
+      <div><span>MESSAGES</span><b id="sysCount">0</b></div>
+    </div>
+  </section>
+
+  <section class="panel chat" aria-label="Conversation">
+    <div class="chathead">
+      <h2 class="title">Conversation</h2>
+      <span class="sub" id="modelInfo">No AI connected</span>
+      <button class="iconbtn" id="clearBtn" aria-label="Clear conversation" title="Clear conversation"></button>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <form class="composer" id="composer">
+      <textarea id="input" rows="1" placeholder="Message Alpha…" aria-label="Message"></textarea>
+      <button class="iconbtn send" id="sendBtn" type="submit" aria-label="Send"></button>
+    </form>
+  </section>
+</main>
+
+<div class="scrim hidden" id="scrim"></div>
+<aside class="drawer hidden" id="drawer" aria-label="Settings">
+  <div class="row"><h2>Settings</h2><button class="iconbtn" id="closeSettings" aria-label="Close settings" style="margin-left:auto"></button></div>
+  <p class="note">Keys stay in this browser and are sent only to the service they belong to.</p>
+
+  <h3>AI model</h3>
+  <label class="field">Provider
+    <select id="provider">
+      <option value="groq">Groq</option>
+      <option value="xai">xAI (Grok)</option>
+      <option value="custom">Other OpenAI-compatible server</option>
+    </select>
+  </label>
+  <label class="field hidden" id="baseUrlField">Server URL
+    <input id="baseUrl" type="url" placeholder="http://localhost:11434/v1" autocomplete="off">
+  </label>
+  <label class="field">API key
+    <input id="apiKey" type="password" placeholder="Paste your API key" autocomplete="off">
+  </label>
+  <label class="field">Model
+    <input id="model" list="modelList" placeholder="Click “Load models” to pick one" autocomplete="off">
+    <datalist id="modelList"></datalist>
+  </label>
+  <div class="row"><button class="btn" id="loadModels" type="button">Load models</button><button class="btn" id="testAI" type="button">Test</button></div>
+  <div class="result" id="aiResult"></div>
+
+  <h3>Voice (optional)</h3>
+  <label class="field">ElevenLabs API key
+    <input id="elKey" type="password" placeholder="Leave blank to use the browser's voice" autocomplete="off">
+  </label>
+  <label class="field">ElevenLabs voice ID
+    <input id="elVoice" placeholder="From your ElevenLabs Voices page" autocomplete="off">
+  </label>
+  <label class="field">ElevenLabs model
+    <select id="elModel">
+      <option value="eleven_multilingual_v2">eleven_multilingual_v2 (most natural)</option>
+      <option value="eleven_flash_v2_5">eleven_flash_v2_5 (fastest)</option>
+      <option value="eleven_turbo_v2_5">eleven_turbo_v2_5</option>
+    </select>
+  </label>
+  <div class="row"><button class="btn" id="testVoice" type="button">Test voice</button></div>
+  <div class="result" id="voiceResult"></div>
+
+  <h3>Personality</h3>
+  <label class="field">What should Alpha call you? (optional)
+    <input id="userName" maxlength="40" autocomplete="off">
+  </label>
+  <label class="field">Reply length
+    <select id="verbosity">
+      <option value="brief">Brief</option>
+      <option value="balanced" selected>Balanced</option>
+      <option value="detailed">Detailed</option>
+    </select>
+  </label>
+
+  <h3>Privacy</h3>
+  <label class="check"><input type="checkbox" id="remember" checked> Remember settings and keys on this device</label>
+  <p class="note">Untick to keep them only until this tab closes.</p>
+  <div class="row" style="margin-top:14px">
+    <button class="btn primary" id="saveSettings" type="button">Save</button>
+    <button class="btn danger" id="wipe" type="button">Erase all Alpha data</button>
+  </div>
+</aside>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- constants
+const PROVIDERS = {
+  groq:   { label: "Groq",   base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
+  xai:    { label: "xAI",    base: "https://api.x.ai/v1",            model: "" },
+  custom: { label: "Custom", base: "",                               model: "" },
+};
+const STORE = "alpha.settings.v1", CHAT_STORE = "alpha.chat.v1", MAX_HISTORY = 40;
+const $ = (id) => document.getElementById(id);
+
+const ICONS = {
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 14.3a2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9.7 4a2 2 0 1 1 4 0 1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7 2 2 0 1 1 0 4 1.6 1.6 0 0 0-1.4 1z"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  send: '<path d="M4 12l16-8-6 16-2-7z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+[["settingsBtn","gear"],["mic","mic"],["sendBtn","send"],["clearBtn","trash"],["closeSettings","x"]].forEach(([id,n]) => $(id).innerHTML = svg(n));
+
+// ---------------------------------------------------------------- settings (browser storage only)
+const defaults = { provider: "groq", baseUrl: "", apiKey: "", model: PROVIDERS.groq.model, elKey: "", elVoice: "",
+  elModel: "eleven_multilingual_v2", userName: "", verbosity: "balanced", speak: false, remember: true };
+function safeGet(store, key) { try { return store.getItem(key); } catch { return null; } }
+function safeSet(store, key, val) { try { store.setItem(key, val); } catch { /* storage blocked */ } }
+function safeDel(store, key) { try { store.removeItem(key); } catch { /* ignore */ } }
+function loadSettings() {
+  const raw = safeGet(localStorage, STORE) || safeGet(sessionStorage, STORE);
+  try { return { ...defaults, ...(raw ? JSON.parse(raw) : {}) }; } catch { return { ...defaults }; }
+}
+let S = loadSettings();
+function persist() {
+  const data = JSON.stringify(S);
+  if (S.remember) { safeSet(localStorage, STORE, data); safeDel(sessionStorage, STORE); }
+  else { safeSet(sessionStorage, STORE, data); safeDel(localStorage, STORE); }
+}
+const baseUrl = () => (S.provider === "custom" ? S.baseUrl : PROVIDERS[S.provider].base).replace(/\/+$/, "");
+const aiReady = () => !!(baseUrl() && S.model && (S.apiKey || S.provider === "custom"));
+const elReady = () => !!(S.elKey && S.elVoice);
+
+// ---------------------------------------------------------------- small helpers
+function toast(text, ms = 3500) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = text; t.setAttribute("role", "status");
+  document.body.append(t); setTimeout(() => t.remove(), ms);
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function markdown(src) { // escape first, then add a small, safe subset of formatting
+  const blocks = [];
+  let t = esc(src).replace(/```\w*\n?([\s\S]*?)```/g, (_, code) => { blocks.push(`<pre><code>${code.replace(/\n$/, "")}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
+  const inline = (s) => s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  const out = []; let list = null, para = [];
+  const flushP = () => { if (para.length) { out.push(`<p>${inline(para.join("<br>"))}</p>`); para = []; } };
+  const flushL = () => { if (list) { out.push(`<${list.t}>${list.i.map((x) => `<li>${inline(x)}</li>`).join("")}</${list.t}>`); list = null; } };
+  const lines = t.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]; let m;
+    if (/^\u0000\d+\u0000$/.test(line.trim())) { flushP(); flushL(); out.push(line.trim()); }
+    else if ((m = line.match(/^#{1,6}\s+(.*)/))) { flushP(); flushL(); out.push(`<h4>${inline(m[1])}</h4>`); }
+    else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { flushP(); if (!list || list.t !== "ul") { flushL(); list = { t: "ul", i: [] }; } list.i.push(m[1]); }
+    else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { flushP(); if (!list || list.t !== "ol") { flushL(); list = { t: "ol", i: [] }; } list.i.push(m[1]); }
+    else if (/^\s*\|.*\|\s*$/.test(line)) {
+      flushP(); flushL(); const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]); i--;
+      const cells = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      out.push(`<table>${rows.filter((r) => !/^\s*\|[\s:|-]+\|\s*$/.test(r)).map((r, n) => `<tr>${cells(r).map((c) => n ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table>`);
+    }
+    else if (!line.trim()) { flushP(); flushL(); }
+    else { flushL(); para.push(line); }
+  }
+  flushP(); flushL();
+  return out.join("").replace(/\u0000(\d+)\u0000/g, (_, n) => blocks[+n]);
+}
+function plainText(s) { return s.replace(/```[\s\S]*?```/g, " (code omitted) ").replace(/`([^`]*)`/g, "$1").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*_#>|]+/g, " ").replace(/\s+/g, " ").trim(); }
+
+// readable errors for every failure we can recognise
+async function apiError(res, who) {
+  let detail = "";
+  try { const j = await res.json(); detail = j.error?.message || j.detail?.message || j.detail || j.message || ""; } catch { /* not JSON */ }
+  if (typeof detail !== "string") detail = JSON.stringify(detail);
+  const map = {
+    401: `${who} rejected the API key (wrong, revoked, or expired). Update it in Settings.`,
+    403: `${who} refused this request (HTTP 403). The key may not have access to this model or feature.`,
+    404: `${who} couldn't find that model or endpoint. Use “Load models” in Settings to pick one that exists.`,
+    429: `${who} rate limit or quota reached. Wait a moment and try again.`,
+  };
+  const base = map[res.status] || (res.status >= 500 ? `${who} is having problems (HTTP ${res.status}). Try again shortly.` : `${who} returned HTTP ${res.status}.`);
+  return new Error(detail ? `${base} (${detail.slice(0, 200)})` : base);
+}
+function networkError(who) {
+  return new Error(`Couldn't reach ${who}. Check your internet connection. If you're on a school or work network, it may be blocking ${who}.`);
+}
+
+// ---------------------------------------------------------------- the AI core animation
+const orbState = { mode: "idle", level: 0 };
+function setState(mode, label) { orbState.mode = mode; $("state").textContent = label || { idle: "Standing by", thinking: "Thinking", listening: "Listening", speaking: "Speaking" }[mode]; }
+(function orb() {
+  const c = $("orb"), ctx = c.getContext("2d"); let rot = 0, t = 0, w = 0, h = 0;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fit = () => { const r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); w = r.width; h = r.height; c.width = w * d; c.height = h * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+  new ResizeObserver(fit).observe(c); fit();
+  const P = (x, y, z, R, cx, cy) => { const a = -0.35, y2 = y * Math.cos(a) - z * Math.sin(a), z2 = y * Math.sin(a) + z * Math.cos(a), p = 1 / (1 + z2 / (R * 4)); return [cx + x * p, cy + y2 * p, z2]; };
+  (function frame() {
+    requestAnimationFrame(frame);
+    const sp = { idle: .004, thinking: .016, listening: .008, speaking: .01 }[orbState.mode];
+    if (!reduce) { rot += sp; t += .016; }
+    ctx.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2, pulse = orbState.mode === "listening" ? orbState.level * .15 : orbState.mode === "speaking" ? Math.abs(Math.sin(t * 8)) * .04 : 0;
+    const R = Math.min(w * .3, h * .36) * (1 + pulse);
+    const g = ctx.createRadialGradient(cx, cy, R * .1, cx, cy, R * 1.6);
+    g.addColorStop(0, orbState.mode === "thinking" ? "rgba(155,92,255,.38)" : "rgba(0,194,255,.3)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    const orbits = [{ rx: R * 2.1, ry: R * .6, r: -.12, s: .45, c: "rgba(155,92,255,.55)" }, { rx: R * 1.7, ry: R * .42, r: .08, s: -.6, c: "rgba(0,194,255,.55)" }];
+    for (const o of orbits) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(o.r); ctx.strokeStyle = o.c; ctx.beginPath(); ctx.ellipse(0, 0, o.rx, o.ry, 0, 0, 7); ctx.stroke(); ctx.restore(); }
+    for (let i = 1; i < 9; i++) { const ph = i / 9 * Math.PI; ctx.beginPath();
+      for (let j = 0; j <= 40; j++) { const th = j / 40 * 6.283 + rot, [x, y] = P(R * Math.sin(ph) * Math.cos(th), R * Math.cos(ph), R * Math.sin(ph) * Math.sin(th), R, cx, cy); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.strokeStyle = "rgba(60,220,255,.25)"; ctx.stroke(); }
+    for (let j = 0; j < 14; j++) { const th = j / 14 * 6.283 + rot; ctx.beginPath();
+      for (let i = 0; i <= 28; i++) { const ph = i / 28 * Math.PI, [x, y] = P(R * Math.sin(ph) * Math.cos(th), R * Math.cos(ph), R * Math.sin(ph) * Math.sin(th), R, cx, cy); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.strokeStyle = Math.cos(th) > .55 ? "rgba(180,120,255,.6)" : "rgba(80,225,255,.4)"; ctx.stroke(); }
+    ctx.strokeStyle = "rgba(90,235,255,.75)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke(); ctx.lineWidth = 1;
+    orbits.forEach((o, k) => { for (let n = 0; n < 2; n++) { const a = t * o.s + n * Math.PI + k, px = Math.cos(a) * o.rx, py = Math.sin(a) * o.ry,
+      x = cx + px * Math.cos(o.r) - py * Math.sin(o.r), y = cy + px * Math.sin(o.r) + py * Math.cos(o.r), rg = ctx.createRadialGradient(x, y, 0, x, y, 11);
+      rg.addColorStop(0, k ? "rgba(120,240,255,1)" : "rgba(190,140,255,1)"); rg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill(); } });
+  })();
+})();
+
+// ---------------------------------------------------------------- clock + status
+function tick() { const d = new Date(); $("time").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); $("date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }); }
+tick(); setInterval(tick, 1000);
+function refreshStatus() {
+  const ok = aiReady();
+  $("status").classList.toggle("ok", ok);
+  $("statusText").textContent = ok ? "ONLINE" : "SETUP REQUIRED";
+  $("modelInfo").textContent = ok ? `${PROVIDERS[S.provider].label} · ${S.model}` : "No AI connected — open Settings";
+  $("speakToggle").checked = !!S.speak;
+  $("sysAI").textContent = ok ? PROVIDERS[S.provider].label : "Offline";
+  $("sysVoice").textContent = elReady() ? "ElevenLabs" : "Browser";
+  $("sysMic").textContent = S.provider === "groq" && S.apiKey ? "Whisper" : "Browser";
+  $("sysCount").textContent = history.length;
+}
+
+// ---------------------------------------------------------------- conversation
+let history = [];
+try { history = JSON.parse(safeGet(localStorage, CHAT_STORE) || "[]").filter((m) => m && typeof m.content === "string"); } catch { history = []; }
+const saveHistory = () => { const c = $("sysCount"); if (c) c.textContent = history.length; if (S.remember) safeSet(localStorage, CHAT_STORE, JSON.stringify(history.slice(-MAX_HISTORY))); };
+
+function systemPrompt() {
+  const length = { brief: "Keep replies short: the answer plus only essential detail.", balanced: "Give the answer first, then the useful detail, in a medium-length reply.", detailed: "Give the answer first, then a thorough explanation with steps and examples." }[S.verbosity];
+  return [
+    "You are Alpha, a voice-enabled AI assistant: intelligent, composed, friendly, and lightly witty, like a futuristic onboard AI.",
+    S.userName ? `The user likes to be called ${S.userName}.` : "",
+    length,
+    "Explain technical topics in plain language. Say clearly when you are unsure or don't know, and separate facts from opinions and estimates.",
+    "You cannot browse the web, see the screen, or take actions in the world; you can only talk. Never claim to have done something you can't do.",
+    "Keep humor out of serious topics such as health, money, or personal struggles.",
+    "Your replies may be read aloud, so prefer short paragraphs and simple lists over large tables.",
+    `Current local date and time: ${new Date().toLocaleString()}.`,
+  ].filter(Boolean).join("\n");
+}
+
+function bubble(role, text, cls = "") {
+  const el = document.createElement("div");
+  el.className = `msg ${role === "user" ? "user" : "ai"} ${cls}`;
+  if (role === "user") el.textContent = text; else el.innerHTML = markdown(text);
+  $("log").append(el); $("log").scrollTop = $("log").scrollHeight;
+  return el;
+}
+function addSpeakButton(el, text) {
+  const b = document.createElement("button"); b.className = "speak"; b.type = "button"; b.textContent = "🔊 Read aloud";
+  b.onclick = () => { unlockAudio(); speak(text); }; el.append(b);
+}
+function renderHistory() {
+  $("log").replaceChildren();
+  if (!history.length) {
+    const e = document.createElement("div"); e.className = "empty";
+    e.innerHTML = `<p><strong>Hi, I'm Alpha.</strong> Type a message or tap the microphone to talk.</p><div class="chips"></div>`;
+    ["Explain how you work", "Give me a 3-step study plan for finals", "Tell me a fun science fact", "Help me write a professional email"]
+      .forEach((q) => { const c = document.createElement("button"); c.className = "chip"; c.type = "button"; c.textContent = q; c.onclick = () => send(q); e.querySelector(".chips").append(c); });
+    $("log").append(e); return;
+  }
+  for (const m of history) { const el = bubble(m.role, m.content); if (m.role === "assistant") addSpeakButton(el, m.content); }
+}
+
+let controller = null;
+function setBusy(on) {
+  $("sendBtn").innerHTML = svg(on ? "stop" : "send");
+  $("sendBtn").setAttribute("aria-label", on ? "Stop" : "Send");
+  if (on) setState("thinking"); else if (orbState.mode === "thinking") setState("idle");
+}
+
+async function send(raw, { fromVoice = false } = {}) {
+  const text = (raw || "").trim();
+  if (!text || controller) return;
+  if (!aiReady()) { openSettings(); toast("Add an API key and choose a model first."); return; }
+  $("input").value = ""; autosize();
+  if (!history.length) $("log").replaceChildren();
+  history.push({ role: "user", content: text }); bubble("user", text); saveHistory();
+  const typing = document.createElement("div"); typing.className = "typing"; typing.innerHTML = "<i></i><i></i><i></i> Thinking";
+  $("log").append(typing); $("log").scrollTop = $("log").scrollHeight;
+  controller = new AbortController(); setBusy(true);
+  let reply = "", el = null, inThink = false, pending = "";
+  const show = (chunk) => {
+    // hide <think>…</think> sections some models emit, even when split across chunks
+    pending += chunk; let out = "";
+    for (;;) {
+      if (inThink) { const i = pending.indexOf("</think>"); if (i < 0) { pending = pending.slice(-8); break; } pending = pending.slice(i + 8); inThink = false; }
+      else { const i = pending.indexOf("<think>"); if (i < 0) { const keep = [...Array(7).keys()].reverse().find((k) => k && pending.endsWith("<think>".slice(0, k))) || 0; out += pending.slice(0, pending.length - keep); pending = pending.slice(pending.length - keep); break; }
+        out += pending.slice(0, i); pending = pending.slice(i + 7); inThink = true; }
+    }
+    if (!out) return;
+    reply += out; typing.remove();
+    if (!el) el = bubble("assistant", "");
+    el.innerHTML = markdown(reply); $("log").scrollTop = $("log").scrollHeight;
+  };
+  try {
+    const messages = [{ role: "system", content: systemPrompt() }, ...history.slice(-MAX_HISTORY)];
+    let res;
+    try {
+      res = await fetch(`${baseUrl()}/chat/completions`, {
+        method: "POST", signal: controller.signal,
+        headers: { "Content-Type": "application/json", ...(S.apiKey ? { Authorization: `Bearer ${S.apiKey}` } : {}) },
+        body: JSON.stringify({ model: S.model, messages, stream: true, temperature: 0.7 }),
+      });
+    } catch (e) { if (e.name === "AbortError") throw e; throw networkError(PROVIDERS[S.provider].label); }
+    if (!res.ok) throw await apiError(res, PROVIDERS[S.provider].label);
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", finish = "";
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim(); if (data === "[DONE]") continue;
+        let j; try { j = JSON.parse(data); } catch { continue; }
+        if (j.error) throw new Error(`${PROVIDERS[S.provider].label} stopped mid-reply: ${j.error.message || j.error}`);
+        const ch = j.choices?.[0]; if (!ch) continue;
+        if (ch.delta?.content) show(ch.delta.content);
+        if (ch.finish_reason) finish = ch.finish_reason;
+      }
+    }
+    if (!inThink && pending) { const p = pending; pending = ""; reply += p; if (el) el.innerHTML = markdown(reply); }
+    if (!reply.trim()) throw new Error("The model returned an empty reply. Try again, or pick a different model in Settings.");
+    if (finish === "length") reply += "\n\n*(Reply cut off at the model's length limit.)*";
+    el.innerHTML = markdown(reply); addSpeakButton(el, reply);
+    history.push({ role: "assistant", content: reply }); saveHistory();
+    if (S.speak || fromVoice) speak(reply);
+  } catch (e) {
+    typing.remove();
+    if (e.name === "AbortError") {
+      if (reply) { history.push({ role: "assistant", content: reply + "\n\n*(stopped)*" }); saveHistory(); el.innerHTML = markdown(reply + "\n\n*(stopped)*"); }
+    } else {
+      bubble("assistant", `**Couldn't get a reply.** ${e.message}`, "err");
+      if (reply) { history.push({ role: "assistant", content: reply }); saveHistory(); }
+    }
+  } finally { controller = null; setBusy(false); }
+}
+
+// ---------------------------------------------------------------- voice output
+const player = new Audio(); let audioUnlocked = false, speakingUrl = null;
+function unlockAudio() { // iPhone/iPad only let pages play sound that starts from a tap; prime the player on the first one
+  if (audioUnlocked) return; audioUnlocked = true;
+  const sr = 8000, n = 800, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  player.src = URL.createObjectURL(new Blob([b], { type: "audio/wav" })); player.play().catch(() => {});
+  if ("speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); }
+}
+function stopSpeaking() { player.pause(); if ("speechSynthesis" in window) speechSynthesis.cancel(); if (orbState.mode === "speaking") setState("idle"); }
+async function speak(text) {
+  stopSpeaking();
+  const words = plainText(text).slice(0, 1500); if (!words) return;
+  if (elReady()) {
+    try {
+      let res;
+      try {
+        res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(S.elVoice)}?output_format=mp3_44100_128`, {
+          method: "POST", headers: { "xi-api-key": S.elKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
+          body: JSON.stringify({ text: words, model_id: S.elModel }) });
+      } catch { throw networkError("ElevenLabs"); }
+      if (!res.ok) throw await apiError(res, "ElevenLabs");
+      if (speakingUrl) URL.revokeObjectURL(speakingUrl);
+      speakingUrl = URL.createObjectURL(await res.blob());
+      player.src = speakingUrl; player.onplay = () => setState("speaking"); player.onended = player.onerror = () => setState("idle");
+      await player.play(); return "elevenlabs";
+    } catch (e) { toast(`${e.message} Using the browser voice instead.`, 6000); }
+  }
+  if (!("speechSynthesis" in window)) { toast("This browser can't speak. Add ElevenLabs in Settings."); return null; }
+  const u = new SpeechSynthesisUtterance(words); u.rate = 1.03;
+  u.onstart = () => setState("speaking"); u.onend = u.onerror = () => setState("idle");
+  speechSynthesis.speak(u); return "browser";
+}
+
+// ---------------------------------------------------------------- voice input
+let rec = null, recognizer = null;
+const micIssue = () => !window.isSecureContext ? "The microphone needs HTTPS or localhost. Open this page through a local server (see the notes in Settings → help)." :
+  !navigator.mediaDevices?.getUserMedia ? "This browser doesn't allow microphone access." : null;
+
+async function listen() {
+  if (rec || recognizer) { stopListening(); return; }
+  unlockAudio(); stopSpeaking();
+  const useWhisper = S.provider === "groq" && S.apiKey;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!useWhisper && !SR) { toast("Voice input needs a Groq key (Settings) or a browser with speech recognition, like Chrome or Edge.", 6000); return; }
+  if (!useWhisper) return browserListen(SR);
+  const issue = micIssue(); if (issue) { toast(issue, 7000); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { toast("Microphone permission was denied. Allow it in your browser's site settings.", 6000); return; }
+  const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an);
+  const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || "";
+  rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); const chunks = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const stopped = new Promise((r) => (rec.onstop = r));
+  rec.start(250); $("mic").classList.add("live"); setState("listening");
+  const buf = new Uint8Array(an.fftSize), start = Date.now(); let heard = false, quiet = 0;
+  const vad = setInterval(() => {
+    an.getByteTimeDomainData(buf); let s = 0; for (const x of buf) s += ((x - 128) / 128) ** 2; const lvl = Math.sqrt(s / buf.length);
+    orbState.level = Math.min(1, lvl * 6);
+    if (lvl > .035) { heard = true; quiet = 0; } else if (heard && !quiet) quiet = Date.now();
+    if ((heard && quiet && Date.now() - quiet > 1400) || Date.now() - start > 30000) stopListening();
+  }, 100);
+  await stopped; clearInterval(vad);
+  const type = rec.mimeType || mime || "audio/webm"; rec = null;
+  stream.getTracks().forEach((t) => t.stop()); ac.close().catch(() => {});
+  $("mic").classList.remove("live");
+  if (!heard || !chunks.length) { setState("idle"); toast("I didn't catch that. Tap the mic and try again."); return; }
+  $("mic").classList.add("busy"); setState("listening", "Transcribing");
+  try {
+    const form = new FormData();
+    form.append("file", new Blob(chunks, { type }), `speech.${type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm"}`);
+    form.append("model", "whisper-large-v3-turbo"); form.append("response_format", "json");
+    let res;
+    try { res = await fetch(`${PROVIDERS.groq.base}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${S.apiKey}` }, body: form }); }
+    catch { throw networkError("Groq"); }
+    if (!res.ok) throw await apiError(res, "Groq transcription");
+    const text = ((await res.json()).text || "").trim();
+    setState("idle");
+    if (text) send(text, { fromVoice: true }); else toast("I didn't catch any words. Try again.");
+  } catch (e) { setState("idle"); toast(e.message, 7000); }
+  finally { $("mic").classList.remove("busy"); }
+}
+function browserListen(SR) {
+  recognizer = new SR(); recognizer.lang = navigator.language || "en-US"; recognizer.interimResults = false;
+  let text = "";
+  recognizer.onresult = (e) => { text = [...e.results].map((r) => r[0].transcript).join(" "); };
+  recognizer.onerror = (e) => { toast(e.error === "not-allowed" ? "Microphone permission was denied." : `Speech recognition error: ${e.error}`, 6000); };
+  recognizer.onend = () => { recognizer = null; $("mic").classList.remove("live"); setState("idle"); if (text.trim()) send(text, { fromVoice: true }); };
+  $("mic").classList.add("live"); setState("listening", "Listening (browser)"); orbState.level = .4;
+  recognizer.start();
+}
+function stopListening() { if (recognizer) { try { recognizer.stop(); } catch { /* already stopped */ } } if (rec && rec.state !== "inactive") rec.stop(); }
+
+// ---------------------------------------------------------------- settings drawer
+function openSettings() {
+  $("provider").value = S.provider; $("baseUrl").value = S.baseUrl; $("apiKey").value = S.apiKey; $("model").value = S.model;
+  $("elKey").value = S.elKey; $("elVoice").value = S.elVoice; $("elModel").value = S.elModel; $("userName").value = S.userName;
+  $("verbosity").value = S.verbosity; $("remember").checked = S.remember; $("aiResult").textContent = ""; $("voiceResult").textContent = "";
+  $("baseUrlField").classList.toggle("hidden", S.provider !== "custom");
+  $("drawer").classList.remove("hidden"); $("scrim").classList.remove("hidden"); $("apiKey").focus();
+}
+function closeSettings() { $("drawer").classList.add("hidden"); $("scrim").classList.add("hidden"); }
+function readForm() {
+  const prov = $("provider").value;
+  return { ...S, provider: prov, baseUrl: $("baseUrl").value.trim(), apiKey: $("apiKey").value.trim(), model: $("model").value.trim(),
+    elKey: $("elKey").value.trim(), elVoice: $("elVoice").value.trim(), elModel: $("elModel").value,
+    userName: $("userName").value.trim(), verbosity: $("verbosity").value, remember: $("remember").checked };
+}
+$("provider").onchange = () => {
+  const p = $("provider").value; $("baseUrlField").classList.toggle("hidden", p !== "custom");
+  $("model").value = PROVIDERS[p].model; $("modelList").replaceChildren();
+};
+async function fetchModels(cfg) {
+  const base = (cfg.provider === "custom" ? cfg.baseUrl : PROVIDERS[cfg.provider].base).replace(/\/+$/, "");
+  if (!base) throw new Error("Enter the server URL first.");
+  if (!cfg.apiKey && cfg.provider !== "custom") throw new Error("Paste your API key first.");
+  let res;
+  try { res = await fetch(`${base}/models`, { headers: cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {} }); }
+  catch { throw networkError(PROVIDERS[cfg.provider].label); }
+  if (!res.ok) throw await apiError(res, PROVIDERS[cfg.provider].label);
+  const ids = ((await res.json()).data || []).map((m) => m.id).filter((id) => id && !/whisper|tts|guard|embed|orpheus|playai/i.test(id)).sort();
+  if (!ids.length) throw new Error("The server returned no chat models.");
+  return ids;
+}
+$("loadModels").onclick = async () => {
+  const r = $("aiResult"); r.className = "result"; r.textContent = "Loading…";
+  try {
+    const ids = await fetchModels(readForm());
+    $("modelList").replaceChildren(...ids.map((id) => Object.assign(document.createElement("option"), { value: id })));
+    if (!ids.includes($("model").value)) $("model").value = ids[0];
+    r.className = "result ok"; r.textContent = `${ids.length} models available. Click the Model box to choose.`;
+  } catch (e) { r.className = "result bad"; r.textContent = e.message; }
+};
+$("testAI").onclick = async () => {
+  const cfg = readForm(), r = $("aiResult"); r.className = "result"; r.textContent = "Testing…";
+  try {
+    const ids = await fetchModels(cfg);
+    if (cfg.model && !ids.includes(cfg.model)) { r.className = "result bad"; r.textContent = `Connected, but “${cfg.model}” isn't available. Use Load models.`; return; }
+    r.className = "result ok"; r.textContent = `Connected to ${PROVIDERS[cfg.provider].label}. Click Save.`;
+  } catch (e) { r.className = "result bad"; r.textContent = e.message; }
+};
+$("testVoice").onclick = async () => {
+  unlockAudio(); const prev = S; S = readForm(); const r = $("voiceResult");
+  r.className = "result"; r.textContent = "Speaking…";
+  const used = await speak("Hello. Alpha voice systems are online.");
+  r.className = used ? "result ok" : "result bad";
+  r.textContent = used === "elevenlabs" ? "ElevenLabs voice working." : used === "browser" ? (elReady() ? "ElevenLabs failed, so the browser voice was used (see the message)." : "Using the browser's built-in voice. Add ElevenLabs details for a custom voice.") : "No voice available.";
+  S = prev;
+};
+$("saveSettings").onclick = () => { S = readForm(); persist(); refreshStatus(); closeSettings(); toast(aiReady() ? "Saved. Alpha is online." : "Saved. Add an API key and model to go online."); };
+$("wipe").onclick = () => {
+  if (!confirm("Erase all Alpha settings, keys, and the conversation from this browser?")) return;
+  [localStorage, sessionStorage].forEach((s) => { safeDel(s, STORE); safeDel(s, CHAT_STORE); });
+  S = { ...defaults }; history = []; renderHistory(); refreshStatus(); closeSettings(); toast("All Alpha data erased from this browser.");
+};
+$("settingsBtn").onclick = openSettings; $("closeSettings").onclick = closeSettings; $("scrim").onclick = closeSettings;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").classList.contains("hidden")) closeSettings(); });
+
+// ---------------------------------------------------------------- wiring
+function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(160, t.scrollHeight) + "px"; }
+$("input").addEventListener("input", autosize);
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!controller) send($("input").value); } });
+$("composer").onsubmit = (e) => { e.preventDefault(); unlockAudio(); if (controller) controller.abort(); else send($("input").value); };
+$("mic").onclick = () => listen();
+$("speakToggle").onchange = (e) => { S.speak = e.target.checked; persist(); if (S.speak) unlockAudio(); else stopSpeaking(); };
+$("clearBtn").onclick = () => { if (controller) return; if (history.length && !confirm("Clear this conversation?")) return; history = []; saveHistory(); safeDel(localStorage, CHAT_STORE); stopSpeaking(); renderHistory(); };
+
+refreshStatus(); renderHistory();
+if (!aiReady()) setTimeout(() => toast("Welcome! Open Settings (gear, top right) to connect an AI.", 5000), 600);
+</script>
+</body>
+</html>
